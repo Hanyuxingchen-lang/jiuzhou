@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>九州观测阁 - 注册</title>
+    <!-- 新增Axios CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft Yahei", sans-serif;
+        }
+        body {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(90deg, #ffffff 0%, #f0f5ff 100%);
+            position: relative;
+            overflow: hidden;
+            padding: 20px;
+        }
+        #bgCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        .reg-wrap {
+            width: 100%;
+            max-width: 420px;
+            background: rgba(255, 255, 255, 0.35);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(0, 47, 167, 0.18);
+            border-radius: 20px;
+            padding: 44px 36px;
+            box-shadow: 0 8px 36px rgba(0, 47, 167, 0.1);
+            z-index: 10;
+        }
+        .page-title {
+            text-align: center;
+            color: #002fa7;
+            margin-bottom: 36px;
+        }
+        .page-title h1 {
+            font-size: 30px;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        .page-title p {
+            opacity: 0.72;
+            font-size: 14px;
+            color: #333;
+        }
+        .form-item {
+            margin-bottom: 24px;
+        }
+        .form-item label {
+            display: block;
+            color: #222;
+            margin-bottom: 8px;
+            font-size: 15px;
+        }
+        .form-item input {
+            width: 100%;
+            height: 50px;
+            padding: 0 20px;
+            border-radius: 14px;
+            border: 1px solid rgba(0, 47, 167, 0.18);
+            background: rgba(255, 255, 255, 0.7);
+            color: #111;
+            font-size: 16px;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+        .form-item input::placeholder {
+            color: #999;
+        }
+        .form-item input:focus {
+            border-color: #002fa7;
+            background: rgba(255, 255, 255, 0.9);
+            box-shadow: 0 0 0 4px rgba(0, 47, 167, 0.1);
+        }
+        .submit-btn {
+            width: 100%;
+            height: 52px;
+            border-radius: 14px;
+            border: none;
+            background: #002fa7;
+            color: #fff;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 8px;
+        }
+        .submit-btn:hover {
+            opacity: 0.94;
+            transform: translateY(-3px);
+            box-shadow: 0 6px 22px rgba(0, 47, 167, 0.26);
+        }
+        .switch-link {
+            text-align: center;
+            margin-top: 28px;
+            color: #555;
+            font-size: 14px;
+        }
+        .switch-link a {
+            color: #002fa7;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .switch-link a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="bgCanvas"></canvas>
+    <div class="reg-wrap">
+        <div class="page-title">
+            <h1>九州观测阁</h1>
+            <p>本地CSV/Excel数据可视化平台 · 新用户注册</p>
+        </div>
+        <!-- 绑定提交事件，阻止默认刷新 -->
+        <form id="regForm" onsubmit="submitRegister(event)">
+            <div class="form-item">
+                <label>设置用户名</label>
+                <input type="text" id="username" placeholder="自定义登录账号" required>
+            </div>
+            <div class="form-item">
+                <label>设置密码</label>
+                <input type="password" id="password" placeholder="至少6位字符" required>
+            </div>
+            <div class="form-item">
+                <label>确认密码</label>
+                <input type="password" id="repPwd" placeholder="再次输入密码" required>
+            </div>
+            <button class="submit-btn" type="submit">完成注册</button>
+        </form>
+        <div class="switch-link">
+            已有账号？<a href="login.html">返回登录</a>
+        </div>
+    </div>
+<script>
+        const canvas = document.getElementById('bgCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        let particles = [];
+        const particleCount = window.innerWidth < 768 ? 40 : 120;
+        const connectDistance = 160;
+        const lineColor = 'rgba(0, 47, 167, 0.22)';
+        const pointColor = 'rgba(0, 47, 167, 0.32)';
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        class Particle {
+            constructor() {
+                this.x = width * 0.3 + Math.random() * (width * 0.7);
+                this.y = Math.random() * height;
+                this.r = Math.random() * 1.8 + 0.6;
+                this.vx = (Math.random() - 0.5) * 0.6;
+                this.vy = (Math.random() - 0.5) * 0.6;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                // 和登录页统一粒子边界，全部右侧分布
+                if(this.x < width * 0.3) this.vx *= -1;
+                if(this.x > width) this.vx *= -1;
+                if(this.y < 0 || this.y > height) this.vy *= -1;
+            }
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+                ctx.fillStyle = pointColor;
+                ctx.fill();
+            }
+        }
+        for(let i=0; i<particleCount; i++) particles.push(new Particle());
+
+        function drawLine(p1,p2) {
+            const dx = p1.x - p2.x;
+            const dy = p1.y - p2.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if(dist < connectDistance) {
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.strokeStyle = lineColor;
+                ctx.lineWidth = 0.8;
+                ctx.stroke();
+            }
+        }
+        function animate() {
+            ctx.clearRect(0,0,width,height);
+            for(let i=0; i<particles.length; i++) {
+                particles[i].update();
+                particles[i].draw();
+                for(let j=i+1; j<particles.length; j++) {
+                    drawLine(particles[i], particles[j]);
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+        animate();
+// 修复：接收event阻止表单刷新；修正输入框ID匹配
+async function submitRegister(e){
+    e.preventDefault();
+    const username = document.getElementById("username").value.trim();
+    const pwd = document.getElementById("password").value;
+    const pwd2 = document.getElementById("repPwd").value;
+    if(!username || !pwd){
+        alert("用户名和密码不能为空");
+        return;
+    }
+    if(pwd !== pwd2){
+        alert("两次输入的密码不一致，请重新填写");
+        return;
+    }
+    try{
+        const res = await axios.post("/api/register",null,{
+            params:{username,password:pwd}
+        });
+        alert("注册成功，即将跳转登录页");
+        location.href="login.html";
+    }catch(e){
+        const errMsg = e.response?.data?.detail || "注册失败，请检查用户名是否已存在";
+        alert(errMsg);
+    }
+}
+</script>
+</body>
+</html>

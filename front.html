@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>全国业务数据可视化大屏 | 克莱因蓝毛玻璃高级版</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts-gl@2.0.8/dist/echarts-gl.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts/map/js/china.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/particles.js@2.0.0/particles.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/countup.js@2.0.7/dist/countUp.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        /* ========== 全局主题变量：克莱因蓝 #002fa7 + 纯白体系 ========== */
+        :root {
+            --klein-blue: #002fa7;
+            --klein-light: #2048c2;
+            --klein-deep: #001540;
+            --bg-main: #ffffff;
+            /* 浅色模式毛玻璃参数 */
+            --glass-bg: rgba(255, 255, 255, 0.65);
+            --glass-border: rgba(0, 47, 167, 0.12);
+            --text-primary: #0a1a33;
+            --text-secondary: #566482;
+            --shadow-soft: 0 3px 16px rgba(0, 47, 167, 0.08);
+            --shadow-hover: 0 10px 30px rgba(0, 47, 167, 0.14);
+            /* 功能按钮配色 */
+            --btn-save: #7c3aed;
+            --btn-export: #10b981;
+            --btn-del: #ef4444;
+        }
+        [data-theme="dark"] {
+            --klein-blue: #002fa7;
+            --klein-light: #3058d8;
+            --klein-deep: #000d30;
+            --bg-main: #071022;
+            /* 深色模式毛玻璃参数，低通透防刺眼 */
+            --glass-bg: rgba(16, 28, 54, 0.55);
+            --glass-border: rgba(0, 47, 167, 0.22);
+            --text-primary: #f0f4ff;
+            --text-secondary: #a1b1d6;
+            --shadow-soft: 0 3px 16px rgba(0, 0, 0, 0.25);
+            --shadow-hover: 0 10px 30px rgba(0, 47, 167, 0.2);
+        }
+        * {
+            transition: background 0.4s ease, color 0.3s ease, box-shadow 0.3s ease, backdrop-filter 0.3s;
+        }
+        body {
+            position: relative;
+            background: var(--bg-main);
+            font-family: "Microsoft YaHei", system-ui, sans-serif;
+            min-height: 100vh;
+            color: var(--text-primary);
+            overflow-x: hidden;
+        }
+        /* 全局底层星空粒子（淡蓝色线条） */
+        #particles-bg {
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            z-index: -1;
+            pointer-events: none;
+        }
+        /* 头部卡片局部白色粒子容器（仅右下角区域） */
+        #header-particle-layer {
+            position: absolute;
+            right: 0;
+            bottom: 0;
+            width: 55%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+            overflow: hidden;
+            border-bottom-right-radius: 20px;
+        }
+        /* ========== 核心毛玻璃通用类 ========== */
+        .glass-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(18px) saturate(120%);
+            -webkit-backdrop-filter: blur(18px) saturate(120%);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            box-shadow: var(--shadow-soft);
+            transition: transform 0.32s ease, box-shadow 0.32s ease;
+        }
+        .glass-card:hover {
+            transform: translateY(-5px);
+            box-shadow: var(--shadow-hover);
+        }
+        /* 顶部头部科技渐变毛玻璃栏 */
+        .header-card {
+            position: relative;
+            overflow: hidden;
+            /* 多层复合克莱因蓝科技渐变底色 */
+            background: 
+                radial-gradient(ellipse at 20% 0%, rgba(80, 140, 255, 0.25) 0%, transparent 55%),
+                radial-gradient(ellipse at 85% 100%, rgba(0, 30, 130, 0.4) 0%, transparent 60%),
+                linear-gradient(130deg, var(--klein-deep) 0%, var(--klein-blue) 45%, var(--klein-light) 100%);
+            backdrop-filter: blur(20px) saturate(130%);
+            -webkit-backdrop-filter: blur(20px) saturate(130%);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: #fff;
+            border-radius: 20px;
+            box-shadow: 0 4px 26px rgba(0, 47, 167, 0.22);
+        }
+        /* 头部内部内容层级高于粒子 */
+        .header-card > .header-inner-wrap {
+            position: relative;
+            z-index: 1;
+        }
+        /* 渐变流光按钮通用样式 */
+        .btn-gradient {
+            border: none;
+            position: relative;
+            overflow: hidden;
+            color: #fff;
+            transition: transform 0.2s;
+            border-radius: 10px;
+        }
+        .btn-gradient:hover {
+            transform: scale(1.03);
+        }
+        .btn-gradient::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.26), transparent);
+            transition: left 0.65s ease;
+        }
+        .btn-gradient:hover::after {
+            left: 100%;
+        }
+        .btn-main { background: var(--klein-blue); }
+        .btn-save { background: var(--btn-save); }
+        .btn-export { background: var(--btn-export); }
+        .btn-del { background: var(--btn-del); }
+        /* 表单控件毛玻璃美化 */
+        .form-select, .form-control {
+            border-radius: 10px;
+            padding: 0.68rem 1rem;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            color: var(--text-primary);
+            border: 1px solid var(--glass-border);
+        }
+        /* 图表容器高度 */
+        #chart-container, #chart-compare {
+            height: 580px;
+        }
+        /* 加载遮罩毛玻璃 */
+        .loading-mask {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 20px;
+            z-index: 99;
+        }
+        /* 数字渐变文字（克莱因蓝渐变） */
+        .num-animate {
+            font-size: 2.2rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--klein-blue), var(--klein-light));
+            -webkit-background-clip: text;
+            color: transparent;
+        }
+        /* 侧边栏折叠过渡 */
+        #filterPanel {
+            transition: width 0.45s ease, opacity 0.35s ease;
+        }
+        /* 页面入场淡入动画 */
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(24px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-up {
+            animation: fadeUp 0.65s ease forwards;
+        }
+        .delay-1 { animation-delay: 0.12s; }
+        .delay-2 { animation-delay: 0.24s; }
+        .delay-3 { animation-delay: 0.36s; }
+        .delay-4 { animation-delay: 0.48s; }
+        /* 看板标签样式 */
+        .tab-item {
+            cursor: pointer;
+            padding: 8px 16px;
+            border-radius: 10px;
+            margin-right: 8px;
+            background: rgba(255,255,255,0.15);
+            color: #fff;
+            transition: 0.25s;
+        }
+        .tab-item.active {
+            background: rgba(255,255,255,0.35);
+        }
+        .tab-close {
+            margin-left: 8px;
+            cursor: pointer;
+        }
+        /* 弹窗毛玻璃 */
+        .modal-content {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px) saturate(120%);
+            color: var(--text-primary);
+            border: 1px solid var(--glass-border);
+            border-radius: 18px;
+        }
+        .btn-close-white {
+            filter: invert(1);
+        }
+    </style>
+</head>
+<body class="p-4 fade-up">
+    <!-- 全局底层淡蓝色粒子背景 -->
+    <div id="particles-bg"></div>
+    <div class="container-fluid">
+        <!-- 顶部科技渐变头部卡片 -->
+        <div class="header-card p-4 mb-4 fade-up delay-1">
+            <!-- 新增：头部右下角白色流线粒子层 -->
+            <div id="header-particle-layer"></div>
+            <!-- 头部内容容器，层级高于粒子 -->
+            <div class="header-inner-wrap">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                    <div>
+                        <h2 class="mb-0"><i class="fa fa-bar-chart me-2"></i>九州观数阁</h2>
+                        <p class="mb-0 opacity-75 mt-1">预缓存加速 | 3D立体图表 | 多标签看板 | 历史报表管理 | 导出报表 | 同比环比分析</p>
+                    </div>
+                    <div class="d-flex gap-3 align-items-center flex-wrap">
+                        <button class="btn btn-light" id="themeSwitch">
+                            <i class="fa fa-moon-o"></i> 深色/浅色切换
+                        </button>
+                        <button class="btn btn-light" data-bs-toggle="modal" data-bs-target="#reportModal">
+                            <i class="fa fa-history"></i> 历史报表
+                        </button>
+                        <button class="btn btn-gradient btn-save btn-lg" onclick="saveReport()">
+                            <i class="fa fa-save me-1"></i>保存看板报表
+                        </button>
+                        <button class="btn btn-gradient btn-export btn-lg" onclick="openExportModal()">
+                            <i class="fa fa-download me-1"></i>导出数据
+                        </button>
+                    </div>
+                </div>
+                <!-- 看板标签栏 -->
+                <div class="mt-3 d-flex align-items-center">
+                    <span class="me-2">看板标签：</span>
+                    <div id="tabBox" class="d-flex flex-wrap"></div>
+                    <button class="btn btn-sm btn-light ms-3" onclick="addNewTab()">
+                        <i class="fa fa-plus"></i> 新建看板
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 顶部指标毛玻璃卡片行 -->
+        <div class="row g-4 mb-4 fade-up delay-2">
+            <div class="col-xl-3 col-lg-6">
+                <div class="glass-card p-4">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <p class="mb-1 text-secondary">覆盖省份总数</p>
+                            <div class="num-animate" id="countProvince">0</div>
+                        </div>
+                        <i class="fa fa-map-marker fa-2x" style="color:var(--klein-blue);opacity:0.75;"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-lg-6">
+                <div class="glass-card p-4">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <p class="mb-1 text-secondary">用户等级维度</p>
+                            <div class="num-animate" id="countLevel">0</div>
+                        </div>
+                        <i class="fa fa-users fa-2x" style="color:var(--klein-blue);opacity:0.75;"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-lg-6">
+                <div class="glass-card p-4">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <p class="mb-1 text-secondary">图表渲染类型</p>
+                            <div class="num-animate" id="countChartType">0</div>
+                        </div>
+                        <i class="fa fa-pie-chart fa-2x" style="color:var(--klein-blue);opacity:0.75;"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-lg-6">
+                <div class="glass-card p-4">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <p class="mb-1 text-secondary">缓存加速状态</p>
+                            <div class="num-animate" id="countCache">0</div>
+                        </div>
+                        <i class="fa fa-bolt fa-2x" style="color:var(--klein-blue);opacity:0.75;"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <!-- 左侧筛选毛玻璃面板 -->
+            <div class="col-xl-2 col-lg-3" id="filterPanel">
+                <div class="glass-card p-4 h-100 fade-up delay-3">
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <h5 class="border-bottom pb-3 mb-0" style="color:var(--klein-blue);">
+                            <i class="fa fa-filter me-2"></i>数据筛选
+                        </h5>
+                        <button class="btn btn-sm btn-outline-primary" id="foldFilter" style="border-color:var(--klein-blue);color:var(--klein-blue);">
+                            <i class="fa fa-angle-double-left"></i>
+                        </button>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label fw-medium">选择省份</label>
+                        <select id="sel_province" class="form-select">
+                            <option value="全部">全部地区</option>
+                            <option value="广东省">广东省</option>
+                            <option value="江苏省">江苏省</option>
+                            <option value="浙江省">浙江省</option>
+                            <option value="山东省">山东省</option>
+                            <option value="四川省">四川省</option>
+                            <option value="北京市">北京市</option>
+                            <option value="上海市">上海市</option>
+                        </select>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label fw-medium">用户等级</label>
+                        <select id="sel_level" class="form-select">
+                            <option value="0">等级 0</option>
+                            <option value="1">等级 1</option>
+                            <option value="2">等级 2</option>
+                            <option value="3">等级 3</option>
+                            <option value="4">等级 4</option>
+                            <option value="5">等级 5</option>
+                        </select>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label fw-medium">图表类型</label>
+                        <select id="chartTypeSelect" class="form-select">
+                            <option value="bar">普通2D柱状图</option>
+                            <option value="bar3D">3D可拖拽柱状图</option>
+                            <option value="map3D">3D立体全国省份地图</option>
+                            <option value="pie">2D饼图</option>
+                            <option value="line">2D折线图</option>
+                        </select>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="autoRotate3D">
+                        <label class="form-check-label" for="autoRotate3D">3D图表自动巡场旋转</label>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label fw-medium">筛选月份</label>
+                        <input type="month" class="form-control" id="timeRange">
+                    </div>
+                    <div class="form-check form-switch mb-4">
+                        <input class="form-check-input" type="checkbox" id="compareSwitch">
+                        <label class="form-check-label" for="compareSwitch">开启同比环比双图对比</label>
+                    </div>
+                    <button class="btn btn-gradient btn-main w-100 mt-2" onclick="loadChartData()">
+                        <i class="fa fa-refresh me-1"></i>加载图表数据
+                    </button>
+                </div>
+            </div>
+
+            <!-- 右侧图表毛玻璃区域 -->
+            <div class="col-xl-10 col-lg-9" id="chartWrap">
+                <div class="glass-card p-4 position-relative fade-up delay-4">
+                    <h5 class="mb-3 text-secondary">
+                        <i class="fa fa-area-chart me-2"></i>主数据统计图表
+                    </h5>
+                    <div id="chart-container"></div>
+                    <div id="loadingMask" class="loading-mask d-none">
+                        <div class="spinner-border" style="color:var(--klein-blue);" fs-3 role="status">
+                            <span class="visually-hidden">加载中...</span>
+                        </div>
+                        <span class="ms-3 fs-5">读取MySQL预缓存数据，请稍候</span>
+                    </div>
+                </div>
+                <!-- 同比对比毛玻璃卡片 -->
+                <div class="glass-card p-4 mt-4 position-relative d-none" id="compareCard">
+                    <h5 class="mb-3 text-secondary">
+                        <i class="fa fa-line-chart me-2"></i>同比环比对比图表
+                    </h5>
+                    <div id="chart-compare"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 历史报表毛玻璃弹窗 -->
+    <div class="modal fade" id="reportModal" tabindex="-1" aria-labelledby="reportModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h4 class="mb-0">历史保存报表</h4>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div id="reportListBox" class="row g-3"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 导出自定义毛玻璃弹窗 -->
+    <div class="modal fade" id="exportModal" tabindex="-1" aria-labelledby="exportModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content p-4">
+                <h4 class="mb-3">导出数据配置</h4>
+                <div class="mb-3">
+                    <label class="form-label">自定义文件名称</label>
+                    <input type="text" class="form-control" id="exportFileName" value="可视化图表数据">
+                </div>
+                <div class="d-flex gap-3">
+                    <button class="btn btn-gradient btn-export flex-fill" onclick="exportChartImg()">导出PNG图片</button>
+                    <button class="btn btn-gradient btn-export flex-fill" onclick="exportExcel()">导出Excel表格</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const baseUrl = "http://59.110.124.202:8000/api";
+        let chartInstance = echarts.init(document.getElementById("chart-container"));
+        let chartCompareInstance = echarts.init(document.getElementById("chart-compare"));
+        let filterFold = false;
+        let tabList = [];
+        let activeTabIndex = 0;
+        let cacheChartData = null;
+        let reportDataList = [];
+
+        // 1. 全局底层淡蓝色粒子初始化（页面背景线条）
+        function initGlobalParticles() {
+            const darkMode = document.documentElement.getAttribute("data-theme") === "dark";
+            const particleColor = "#002fa7";
+            const opacityVal = darkMode ? 0.08 : 0.14;
+            const lineOpacity = darkMode ? 0.04 : 0.09;
+            particlesJS("particles-bg", {
+                particles: {
+                    number: { value: 60, density: { enable: true, value_area: 800 } },
+                    color: { value: particleColor },
+                    shape: { type: "circle" },
+                    opacity: { value: opacityVal, random: true },
+                    size: { value: 2, random: true },
+                    line_linked: { enable: true, distance: 120, color: particleColor, opacity: lineOpacity, width: 1 },
+                    move: { enable: true, speed: 0.8, direction: "none", random: true, straight: false, out_mode: "out" }
+                },
+                interactivity: { detect_on: "canvas", events: { onhover: { enable: true, mode: "grab" }, onclick: { enable: false }, resize: true } },
+                retina_detect: true
+            });
+        }
+
+        // 2. 头部卡片右下角 纯白色流线粒子【已强化清晰度】
+        function initHeaderParticles() {
+            particlesJS("header-particle-layer", {
+                particles: {
+                    number: { value: 65, density: { enable: true, value_area: 600 } },
+                    color: { value: "#ffffff" },
+                    shape: { type: "circle" },
+                    opacity: { value: 0.38, random: true },
+                    size: { value: 2.8, random: true },
+                    line_linked: { enable: true, distance: 110, color: "#ffffff", opacity: 0.24, width: 1.2 },
+                    move: { enable: true, speed: 1.3, direction: "top-right", random: true, straight: false, out_mode: "out" }
+                },
+                interactivity: { detect_on: "canvas", events: { onhover: { enable: false }, onclick: { enable: false }, resize: true } },
+                retina_detect: true
+            });
+        }
+
+        function initCountUp() {
+            new CountUp("countProvince", 0, 7, 0, 2000).start();
+            new CountUp("countLevel", 0, 6, 0, 2000).start();
+            new CountUp("countChartType", 0, 5, 0, 2000).start();
+            new CountUp("countCache", 0, 1, 0, 2000).start();
+        }
+
+        // 主题切换同步两套粒子、图表
+        const themeSwitch = document.getElementById("themeSwitch");
+        const htmlDom = document.documentElement;
+        themeSwitch.addEventListener("click", () => {
+            if(htmlDom.getAttribute("data-theme") === "light"){
+                htmlDom.setAttribute("data-theme", "dark");
+                themeSwitch.innerHTML = `<i class="fa fa-sun-o"></i> 浅色模式`;
+            }else{
+                htmlDom.setAttribute("data-theme", "light");
+                themeSwitch.innerHTML = `<i class="fa fa-moon-o"></i> 深色模式`;
+            }
+            // 重新初始化粒子适配主题透明度
+            initGlobalParticles();
+            initHeaderParticles();
+            chartInstance.resize();
+            chartCompareInstance.resize();
+        })
+
+        // 侧边栏折叠
+        document.getElementById("foldFilter").addEventListener("click", ()=>{
+            filterFold = !filterFold;
+            const panel = document.getElementById("filterPanel");
+            const wrap = document.getElementById("chartWrap");
+            if(filterFold){
+                panel.style.opacity = "0";
+                panel.style.width = "0";
+                wrap.className = "col-xl-12 col-lg-12";
+            }else{
+                panel.style.opacity = "1";
+                panel.style.width = "";
+                wrap.className = "col-xl-10 col-lg-9";
+            }
+            chartInstance.resize();
+            chartCompareInstance.resize();
+        })
+
+        // 多标签看板管理
+        function renderTab() {
+            const tabBox = document.getElementById("tabBox");
+            tabBox.innerHTML = "";
+            tabList.forEach((item, idx) => {
+                const tabDom = document.createElement("div");
+                tabDom.className = `tab-item ${idx === activeTabIndex ? "active" : ""}`;
+                tabDom.innerHTML = `${item.province}-${item.level}<span class="tab-close" onclick="closeTab(${idx})">×</span>`;
+                tabDom.onclick = (e) => {
+                    if(e.target.className.indexOf("tab-close") === -1) switchTab(idx);
+                }
+                tabBox.appendChild(tabDom);
+            })
+        }
+        function addNewTab() {
+            const p = document.getElementById("sel_province").value;
+            const l = document.getElementById("sel_level").value;
+            const exist = tabList.find(i=>i.province === p && i.level === l);
+            if(exist) return alert("该省份等级看板已存在标签！");
+            tabList.push({province:p, level:l});
+            activeTabIndex = tabList.length - 1;
+            renderTab();
+            loadChartData();
+        }
+        function switchTab(idx) {
+            activeTabIndex = idx;
+            renderTab();
+            const item = tabList[idx];
+            document.getElementById("sel_province").value = item.province;
+            document.getElementById("sel_level").value = item.level;
+            loadChartData();
+        }
+        function closeTab(idx) {
+            tabList.splice(idx,1);
+            if(activeTabIndex >= tabList.length) activeTabIndex = tabList.length - 1;
+            renderTab();
+            if(tabList.length > 0) switchTab(activeTabIndex);
+        }
+
+        // 导出弹窗控制
+        function openExportModal() {
+            const modal = new bootstrap.Modal(document.getElementById("exportModal"));
+            modal.show();
+        }
+        function exportChartImg() {
+            const filename = document.getElementById("exportFileName").value || "图表";
+            const imgUrl = chartInstance.getDataURL({pixelRatio:2});
+            const a = document.createElement("a");
+            a.href = imgUrl;
+            a.download = `${filename}_${new Date().getTime()}.png`;
+            a.click();
+        }
+        function exportExcel() {
+            if(!cacheChartData) return alert("暂无图表数据可导出！");
+            const filename = document.getElementById("exportFileName").value || "图表数据";
+            const ws = XLSX.utils.json_to_sheet(cacheChartData.xData.map((name,i)=>({省份维度:name,销量数值:cacheChartData.yData[i]})));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "图表数据");
+            XLSX.writeFile(wb, `${filename}_${new Date().getTime()}.xlsx`);
+        }
+
+        // 加载历史报表列表
+        async function loadReportList() {
+            const res = await axios.get(`${baseUrl}/get_all_report`);
+            reportDataList = res.data;
+            const box = document.getElementById("reportListBox");
+            box.innerHTML = "";
+            reportDataList.forEach((item, idx) => {
+                const card = document.createElement("div");
+                card.className = "col-lg-4";
+                card.innerHTML = `
+                <div class="glass-card p-3 h-100">
+                    <h6>${item.report_name}</h6>
+                    <p class="mb-1">省份：${item.province} | 等级：${item.user_level}</p>
+                    <p class="mb-1">图表：${item.chart_type} | 月份：${item.data_month || "无"}</p>
+                    <p class="mb-3">同比对比：${item.compare_enable ? "开启" : "关闭"}</p>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-main flex-fill" onclick="restoreReport(${idx})">加载</button>
+                        <button class="btn btn-sm btn-del flex-fill" onclick="delReport(${item.id})">删除</button>
+                    </div>
+                </div>
+                `;
+                box.appendChild(card);
+            })
+        }
+        // 还原报表筛选条件
+        function restoreReport(idx) {
+            const item = reportDataList[idx];
+            document.getElementById("sel_province").value = item.province;
+            document.getElementById("sel_level").value = item.user_level;
+            document.getElementById("chartTypeSelect").value = item.chart_type.split("、")[0];
+            document.getElementById("timeRange").value = item.data_month || "";
+            document.getElementById("compareSwitch").checked = item.compare_enable === 1;
+            bootstrap.Modal.getInstance(document.getElementById("reportModal")).hide();
+            loadChartData();
+        }
+        // 删除报表接口请求
+        async function delReport(rid) {
+            if(!confirm("确认删除这条报表记录？")) return;
+            await axios.post(`${baseUrl}/del_report?id=${rid}`);
+            alert("删除成功");
+            loadReportList();
+        }
+
+        // 加载图表核心逻辑
+        async function loadChartData() {
+            const mask = document.getElementById("loadingMask");
+            mask.classList.remove("d-none");
+            try {
+                const pro = document.getElementById("sel_province").value;
+                const lv = document.getElementById("sel_level").value;
+                const res = await axios.get(`${baseUrl}/get_chart?province=${pro}&level=${lv}`);
+                cacheChartData = res.data;
+                renderChart(res.data);
+                const compareSwitch = document.getElementById("compareSwitch");
+                const compareCard = document.getElementById("compareCard");
+                if(compareSwitch.checked){
+                    compareCard.classList.remove("d-none");
+                    renderCompareChart(res.data);
+                }else{
+                    compareCard.classList.add("d-none");
+                }
+            } catch (err) {
+                alert("图表加载失败：" + err.message);
+            } finally {
+                mask.classList.add("d-none");
+            }
+        }
+
+        // 主图表渲染，适配克莱因蓝主题+3D自动旋转
+        function renderChart(data) {
+            const chartType = document.getElementById("chartTypeSelect").value;
+            const autoRotate = document.getElementById("autoRotate3D").checked;
+            const darkMode = document.documentElement.getAttribute("data-theme") === "dark";
+            const option = {};
+            if (chartType === "bar") {
+                option.xAxis = { type: "category", data: data.xData };
+                option.yAxis = { type: "value" };
+                option.series = [{ type: "bar", data: data.yData, itemStyle:{color:"#002fa7"} }];
+            }else if (chartType === "bar3D") {
+                option.tooltip = {};
+                option.grid3D = {
+                    boxWidth: 180, boxHeight: 120, boxDepth: 80,
+                    postEffect: false, antiAliasing: "fast",
+                    postEffectOptions: { bloom:{enable:false}, depthOfField:{enable:false} },
+                    viewControl: { autoRotate:autoRotate, distance:180, minDistance:80, maxDistance:400, alpha:30, beta:40, panSensitivity:0.6, rotateSensitivity:0.6 }
+                };
+                option.xAxis3D = { type: "category", data: data.xData };
+                option.yAxis3D = { type: "value" };
+                option.zAxis3D = { type: "category", data: ["销量维度"] };
+                option.series = [{ type: "bar3D", data: data.yData.map(val=>[0,val,0]), shading:"lambert", barSize:16, itemStyle:{color:"#002fa7"} }];
+            }else if (chartType === "map3D") {
+                option.tooltip = { trigger:"item", formatter:"{b}<br>销量：{c}" };
+                option.viewControl = { autoRotate:autoRotate, distance:220, minDistance:100, maxDistance:450, alpha:25, beta:30, panSensitivity:0.6, rotateSensitivity:0.6 };
+                option.series = [{
+                    type:"map3D", map:"china", boxHeight:8, shading:"lambert",
+                    data: data.xData.map((prov,idx)=>({name:prov, value:data.yData[idx]})),
+                    itemStyle:{color:"#002fa7", borderColor:"#fff", borderWidth:1},
+                    label:{show:true, textStyle:{color: darkMode ? "#fff" : "#000"}}
+                }];
+                option.visualMap = { min:Math.min(...data.yData), max:Math.max(...data.yData), inRange:{color:["#e8eeff","#9cb6f0","#406ed8","#002fa7"]} };
+            }else if (chartType === "pie") {
+                option.series = [{ type: "pie", radius: "60%", data: data.pieData, itemStyle:{color:"#002fa7"} }];
+            }else if (chartType === "line") {
+                option.xAxis = { type: "category", data: data.xData };
+                option.yAxis = { type: "value" };
+                option.series = [{ type: "line", data: data.yData, smooth: true, lineStyle:{color:"#002fa7"} }];
+            }
+            chartInstance.setOption(option);
+        }
+
+        // 同比对比图表渲染（克莱因蓝线条）
+        function renderCompareChart(data) {
+            const compareOption = {
+                tooltip: { trigger: "axis" },
+                legend: { data: ["本期销量", "上期同比"] },
+                xAxis: { type: "category", data: data.xData },
+                yAxis: { type: "value" },
+                series: [
+                    { name:"本期销量", type:"line", data:data.yData, smooth:true, lineStyle:{color:"#002fa7"} },
+                    { name:"上期同比", type:"line", data:data.yData.map(v=>v*0.82), smooth:true, lineStyle:{color:"#7c3aed"} }
+                ]
+            }
+            chartCompareInstance.setOption(compareOption);
+        }
+
+        // 保存报表接口请求（携带完整筛选参数）
+        async function saveReport(){
+            const name = prompt("请输入自定义报表名称：");
+            if(!name) return;
+            const pro = document.getElementById("sel_province").value;
+            const lv = document.getElementById("sel_level").value;
+            const chartType = chartTypeSelect.options[chartTypeSelect.selectedIndex].text;
+            const month = document.getElementById("timeRange").value;
+            const compare = document.getElementById("compareSwitch").checked ? "1" : "0";
+            await axios.post(`${baseUrl}/save_report?name=${name}&province=${pro}&level=${lv}&chart_type=${chartType}&month=${month}&compare=${compare}`);
+            alert("报表保存成功，数据持久存入MySQL！");
+            loadReportList();
+        }
+
+        // 窗口自适应重绘图表
+        window.addEventListener("resize", () => {
+            chartInstance.resize();
+            chartCompareInstance.resize();
+            // 窗口缩放重绘头部粒子
+            initHeaderParticles();
+        });
+        // 页面初始化执行
+        window.onload = function() {
+            initGlobalParticles();
+            initHeaderParticles();
+            initCountUp();
+            loadChartData();
+            loadReportList();
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

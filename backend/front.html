@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>九州观测阁 | 本地表格可视化工具</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts-gl@2.0.8/dist/echarts-gl.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/particles.js@2.0.0/particles.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        /* ========== 全局主题变量：克莱因蓝 #002fa7 + 纯白体系 完全保留原有样式 ========== */
+        :root {
+            --klein-blue: #002fa7;
+            --klein-light: #2048c2;
+            --klein-deep: #001540;
+            --bg-main: #ffffff;
+            --glass-bg: rgba(255, 255, 255, 0.65);
+            --glass-border: rgba(0, 47, 167, 0.12);
+            --text-primary: #0a1a33;
+            --text-secondary: #566482;
+            --shadow-soft: 0 3px 16px rgba(0, 47, 167, 0.08);
+            --shadow-hover: 0 10px 30px rgba(0, 47, 167, 0.14);
+            --btn-save: #7c3aed;
+            --btn-export: #10b981;
+            --btn-del: #ef4444;
+        }
+        [data-theme="dark"] {
+            --klein-blue: #002fa7;
+            --klein-light: #3058d8;
+            --klein-deep: #000d30;
+            --bg-main: #071022;
+            --glass-bg: rgba(16, 28, 54, 0.55);
+            --glass-border: rgba(0, 47, 167, 0.22);
+            --text-primary: #f0f4ff;
+            --text-secondary: #a1b1d6;
+            --shadow-soft: 0 3px 16px rgba(0, 0, 0, 0.25);
+            --shadow-hover: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+        * {
+            transition: background 0.4s ease, color 0.3s ease, box-shadow 0.3s ease, backdrop-filter 0.3s ease;
+        }
+        body {
+            position: relative;
+            background: var(--bg-main);
+            font-family: "Microsoft YaHei", system-ui, sans-serif;
+            min-height: 100vh;
+            color: var(--text-primary);
+            overflow-x: hidden;
+        }
+        #particles-bg {
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            z-index: -1;
+            pointer-events: none;
+        }
+        #header-particle-layer {
+            position: absolute;
+            right: 0;
+            bottom: 0;
+            width: 55%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+            overflow: hidden;
+            border-bottom-right-radius: 20px;
+        }
+        .glass-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(18px) saturate(120%);
+            -webkit-backdrop-filter: blur(18px) saturate(120%);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            box-shadow: var(--shadow-soft);
+            transition: transform 0.32s ease, box-shadow 0.32s ease;
+        }
+        .glass-card:hover {
+            transform: translateY(-5px);
+            box-shadow: var(--shadow-hover);
+        }
+        .header-card {
+            position: relative;
+            overflow: hidden;
+            background:
+                radial-gradient(ellipse at 20% 0%, rgba(80, 140, 255, 0.25) 0%, transparent 55%),
+                radial-gradient(ellipse at 85% 100%, rgba(0, 30, 130, 0.4) 0%, transparent 60%),
+                linear-gradient(130deg, var(--klein-deep) 0%, var(--klein-blue) 45%, var(--klein-light) 100%);
+            backdrop-filter: blur(20px) saturate(130%);
+            -webkit-backdrop-filter: blur(20px) saturate(130%);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: #fff;
+            border-radius: 20px;
+            box-shadow: 0 4px 26px rgba(0, 47, 167, 0.22);
+        }
+        .header-card > .header-inner-wrap {
+            position: relative;
+            z-index: 1;
+        }
+        .btn-gradient {
+            border: none;
+            position: relative;
+            overflow: hidden;
+            color: #fff;
+            transition: transform 0.2s;
+            border-radius: 10px;
+        }
+        .btn-gradient:hover {
+            transform: scale(1.03);
+        }
+        .btn-gradient::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.26), transparent);
+            transition: left 0.65s ease;
+        }
+        .btn-gradient:hover::after {
+            left: 100%;
+        }
+        .btn-main { background: var(--klein-blue); }
+        .btn-save { background: var(--btn-save); }
+        .btn-export { background: var(--btn-export); }
+        .btn-del { background: var(--btn-del); }
+        .form-select, .form-control {
+            border-radius: 10px;
+            padding: 0.68rem 1rem;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            color: var(--text-primary);
+            border: 1px solid var(--glass-border);
+        }
+        #chart-container {
+            height: 580px;
+        }
+        .loading-mask {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 20px;
+            z-index: 99;
+        }
+        .num-animate {
+            font-size: 2.2rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--klein-blue), var(--klein-light));
+            -webkit-background-clip: text;
+            color: transparent;
+        }
+        #upload-drop-area {
+            border: 2px dashed var(--klein-blue);
+            border-radius: 12px;
+            padding: 30px 10px;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.25s;
+        }
+        #upload-drop-area:hover, #upload-drop-area.active {
+            background: rgba(0, 47, 167, 0.08);
+        }
+        .table-preview {
+            max-height: 200px;
+            overflow-y: auto;
+            font-size: 13px;
+        }
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(24px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-up {
+            animation: fadeUp 0.65s ease forwards;
+        }
+        .delay-1 { animation-delay: 0.12s; }
+        .delay-2 { animation-delay: 0.24s; }
+        .delay-3 { animation-delay: 0.36s; }
+        .delay-4 { animation-delay: 0.48s; }
+    </style>
+</head>
+<body class="p-4 fade-up">
+    <div id="particles-bg"></div>
+    <div class="container-fluid">
+        <!-- 顶部导航栏：新增管理员日志按钮 -->
+        <div class="header-card p-4 mb-4 fade-up delay-1">
+            <div id="header-particle-layer"></div>
+            <div class="header-inner-wrap">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                    <div>
+                        <h2 class="mb-0"><i class="fa fa-bar-chart me-2"></i>九州观测阁</h2>
+                        <p class="mb-0 opacity-75 mt-1">本地CSV/Excel表格可视化 | 多轴数据选择 | 多类型图表渲染 | 图表&数据本地导出 | 深浅双主题毛玻璃界面</p>
+                    </div>
+                    <div class="d-flex gap-3 align-items-center flex-wrap">
+                        <button class="btn btn-light" id="themeSwitch">
+                            <i class="fa fa-moon-o"></i> 深色/浅色切换
+                        </button>
+                        <button class="btn btn-gradient btn-export btn-lg" onclick="openExportModal()">
+                            <i class="fa fa-download me-1"></i>导出图表/数据
+                        </button>
+                        <!-- 管理员专属按钮，普通用户默认隐藏 -->
+                        <button id="logBtn" class="btn btn-gradient btn-save btn-lg d-none" onclick="openAdminLogModal()">
+                            <i class="fa fa-list me-1"></i>查看全量操作日志
+                        </button>
+                        <button class="btn btn-gradient btn-del btn-lg" onclick="logout()">
+                            <i class="fa fa-sign-out me-1"></i>退出登录
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 顶部统计卡片 -->
+        <div class="row g-4 mb-4 fade-up delay-2">
+            <div class="col-xl-3 col-lg-6">
+                <div class="glass-card p-4">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <p class="mb-1 text-secondary">支持文件格式</p>
+                            <div class="num-animate">CSV / XLSX</div>
+                        </div>
+                        <i class="fa fa-file-excel-o fa-2x" style="color:var(--klein-blue);opacity:0.75;"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-lg-6">
+                <div class="glass-card p-4">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <p class="mb-1 text-secondary">可用图表类型</p>
+                            <div class="num-animate">11</div>
+                        </div>
+                        <i class="fa fa-pie-chart fa-2x" style="color:var(--klein-blue);opacity:0.75;"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-lg-6">
+                <div class="glass-card p-4">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <p class="mb-1 text-secondary">三轴数据选择</p>
+                            <div class="num-animate">X/Y/Z</div>
+                        </div>
+                        <i class="fa fa-cubes fa-2x" style="color:var(--klein-blue);opacity:0.75;"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-lg-6">
+                <div class="glass-card p-4">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <p class="mb-1 text-secondary">导出内容</p>
+                            <div class="num-animate">图片+表格</div>
+                        </div>
+                        <i class="fa fa-download fa-2x" style="color:var(--klein-blue);opacity:0.75;"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <!-- 左侧上传与配置面板 -->
+            <div class="col-xl-2 col-lg-3" id="filePanel">
+                <div class="glass-card p-4 h-100 fade-up delay-3">
+                    <h5 class="border-bottom pb-3 mb-4" style="color:var(--klein-blue);">
+                        <i class="fa fa-upload me-2"></i>上传本地表格
+                    </h5>
+                    <div id="upload-drop-area" class="mb-4">
+                        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" hidden>
+                        <i class="fa fa-cloud-upload fa-3x mb-2" style="color:var(--klein-blue);"></i>
+                        <p class="mb-0">点击或拖拽文件到此处<br>支持 .csv / .xlsx / .xls（最大400MB）</p>
+                    </div>
+                    <div id="fileInfoBox" class="d-none mb-3">
+                        <p class="mb-1 fw-medium">已上传文件：<span id="uploadFileName"></span></p>
+                        <button class="btn btn-sm btn-del w-100 mt-1" onclick="clearUploadFile()">清空文件缓存</button>
+                    </div>
+                    <div id="previewBox" class="d-none mb-4">
+                        <p class="fw-medium mb-2">数据预览（前10行）</p>
+                        <div class="table-preview glass-card p-2">
+                            <table class="table table-sm mb-0" id="previewTable"></table>
+                        </div>
+                    </div>
+                    <div id="colSelectBox" class="d-none">
+                        <div class="mb-4">
+                            <label class="form-label fw-medium">X轴分类列（文本/数字均可）</label>
+                            <select id="xAxisCol" class="form-select"></select>
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label fw-medium">Y轴数值列（仅数字列可选）</label>
+                            <select id="yAxisCol" class="form-select"></select>
+                        </div>
+                        <div id="zAxisWrap" class="mb-4 d-none">
+                            <label class="form-label fw-medium">Z轴深度数值列（仅数字列可选）</label>
+                            <select id="zAxisCol" class="form-select"></select>
+                        </div>
+                    </div>
+                    <div class="mb-4 mt-4">
+                        <label class="form-label fw-medium">图表类型</label>
+                        <select id="chartTypeSelect" class="form-select">
+                            <option value="bar">普通2D柱状图</option>
+                            <option value="bar3D">3D可拖拽柱状图</option>
+                            <option value="pie">2D饼图</option>
+                            <option value="line">2D折线图</option>
+                            <option value="sankey">桑基流向图</option>
+                            <option value="bubble">气泡散点图</option>
+                            <option value="rose">南丁格尔玫瑰图</option>
+                            <option value="radar">多维度雷达图</option>
+                            <option value="funnel">转化漏斗图</option>
+                            <option value="heatmap">月度热力图</option>
+                            <option value="tree">层级树状图</option>
+                        </select>
+                    </div>
+                    <div class="form-check form-switch mb-4">
+                        <input class="form-check-input" type="checkbox" id="autoRotate3D">
+                        <label class="form-check-label" for="autoRotate3D">3D图表自动巡场旋转</label>
+                    </div>
+                    <button class="btn btn-gradient btn-main w-100 mt-2" onclick="renderChartByFile()">
+                        <i class="fa fa-refresh me-1"></i>生成可视化图表
+                    </button>
+                </div>
+            </div>
+
+            <!-- 右侧图表展示区域 -->
+            <div class="col-xl-10 col-lg-9" id="chartWrap">
+                <div class="glass-card p-4 position-relative fade-up delay-4">
+                    <h5 class="mb-3 text-secondary">
+                        <i class="fa fa-area-chart me-2"></i>数据可视化图表
+                    </h5>
+                    <div id="chart-container"></div>
+                    <div id="loadingMask" class="loading-mask d-none">
+                        <div class="spinner-border text-primary fs-3" role="status"></div>
+                        <span class="ms-3 fs-5">解析表格数据，渲染图表</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 导出弹窗 -->
+    <div class="modal fade" id="exportModal" tabindex="-1" aria-labelledby="exportModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content p-4">
+                <h4 class="mb-3">导出配置</h4>
+                <div class="mb-3">
+                    <label class="form-label">自定义文件名称</label>
+                    <input type="text" class="form-control" id="exportFileName" value="表格可视化图表">
+                </div>
+                <div class="d-flex gap-3 flex-column">
+                    <button class="btn btn-gradient btn-export w-100" onclick="exportChartImg()">导出图表PNG图片</button>
+                    <button class="btn btn-gradient btn-export w-100" onclick="exportExcel()">导出原始表格Excel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===================== 全局配置 =====================
+        const API_BASE = "http://www.myaliyunyuming.xyz/api";
+        let chartInstance = echarts.init(document.getElementById("chart-container"));
+        let tableMeta = null;
+        let cleanTableData = [];
+
+        // Cookie工具函数
+        function getCookie(cookieName) {
+            const name = cookieName + "=";
+            const decodedCookie = decodeURIComponent(document.cookie);
+            const cookieArray = decodedCookie.split(';');
+            for(let i = 0; i < cookieArray.length; i++) {
+                let cookieItem = cookieArray[i].trim();
+                if (cookieItem.indexOf(name) === 0) {
+                    return cookieItem.substring(name.length, cookieItem.length);
+                }
+            }
+            return null;
+        }
+        function clearCookie(cookieName) {
+            document.cookie = `${cookieName}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+        }
+
+        // 退出登录
+        function logout() {
+            if(confirm("确定要退出当前账号吗？")){
+                clearCookie("access_token");
+                clearCookie("user_role");
+                window.location.href = "/static/login.html";
+            }
+        }
+
+        // 管理员查看全量操作日志
+        async function openAdminLogModal(){
+            try{
+                const res = await axios.get(`${API_BASE}/admin/get_all_logs`);
+                const logData = res.data.data;
+                console.table(logData);
+                let tableHtml = "======= 全站用户操作日志 =======\n";
+                logData.forEach(item=>{
+                    tableHtml += `ID:${item.log_id} | 用户:${item.username} | 操作:${item.operate_type} | 文件:${item.file_name} | IP:${item.client_ip} | 时间:${item.operate_time}\n`;
+                })
+                alert(tableHtml);
+            }catch(err){
+                alert(err.response.data.detail || "获取日志失败");
+            }
+        }
+
+        // Axios 全局请求拦截器，自动附加Token
+        axios.interceptors.request.use(config => {
+            const token = getCookie("access_token");
+            if (token) {
+                config.headers.Authorization = `Bearer ${token}`;
+            }
+            return config;
+        }, error => Promise.reject(error));
+
+        // 响应拦截器，捕获401登录过期
+        axios.interceptors.response.use(response => response, error => {
+            if (error.response && error.response.status === 401) {
+                alert("登录已失效，请重新登录");
+                clearCookie("access_token");
+                clearCookie("user_role");
+                window.location.href = "/static/login.html";
+            }
+            return Promise.reject(error);
+        });
+
+        // 粒子背景初始化
+        function initGlobalParticles() {
+            const darkMode = document.documentElement.getAttribute("data-theme") === "dark";
+            const particleColor = "#002fa7";
+            const opacityVal = darkMode ? 0.08 : 0.14;
+            const lineOpacity = darkMode ? 0.04 : 0.09;
+            particlesJS("particles-bg", {
+                particles: {
+                    number: { value: 60, density: { enable: true, value_area: 800 } },
+                    color: { value: particleColor },
+                    shape: { type: "circle" },
+                    opacity: { value: opacityVal, random: true },
+                    size: { value: 2, random: true },
+                    line_linked: { enable: true, distance: 120, color: particleColor, opacity: lineOpacity, width: 1 },
+                    move: { enable: true, speed: 0.8, direction: "none", random: true, straight: false, out_mode: "out" }
+                },
+                interactivity: { detect_on: "canvas", events: { onhover: { enable: true, mode: "grab" }, onclick: { enable: false } } },
+                retina_detect: true
+            });
+        }
+        function initHeaderParticles() {
+            particlesJS("header-particle-layer", {
+                particles: {
+                    number: { value: 65, density: { enable: true, value_area: 600 } },
+                    color: { value: "#ffffff" },
+                    shape: { type: "circle" },
+                    opacity: { value: 0.38, random: true },
+                    size: { value: 2.8, random: true },
+                    line_linked: { enable: true, distance: 110, color: "#ffffff", opacity: 0.24, width: 1.2 },
+                    move: { enable: true, speed: 1.3, direction: "top-right", random: true, straight: false, out_mode: "out" }
+                },
+                interactivity: { detect_on: "canvas", events: { onhover: { enable: false } } },
+                retina_detect: true
+            });
+        }
+
+        // 主题切换
+        const themeSwitch = document.getElementById("themeSwitch");
+        const htmlDom = document.documentElement;
+        themeSwitch.addEventListener("click", () => {
+            if(htmlDom.getAttribute("data-theme") === "light"){
+                htmlDom.setAttribute("data-theme", "dark");
+                themeSwitch.innerHTML = `<i class="fa fa-sun-o"></i> 浅色模式`;
+            }else{
+                htmlDom.setAttribute("data-theme", "light");
+                themeSwitch.innerHTML = `<i class="fa fa-moon-o"></i> 深色模式`;
+            }
+            initGlobalParticles();
+            initHeaderParticles();
+            chartInstance.resize();
+        })
+
+        // 上传拖拽绑定
+        const dropArea = document.getElementById("upload-drop-area");
+        const fileInput = document.getElementById("fileInput");
+        dropArea.addEventListener("click", () => fileInput.click());
+        dropArea.addEventListener("dragover", e=>{e.preventDefault(); dropArea.classList.add("active");});
+        dropArea.addEventListener("dragleave", ()=>dropArea.classList.remove("active"));
+        dropArea.addEventListener("drop", e=>{
+            e.preventDefault();
+            dropArea.classList.remove("active");
+            if(e.dataTransfer.files.length) handleFileUpload(e.dataTransfer.files[0]);
+        })
+        fileInput.addEventListener("change", e=>{
+            if(e.target.files.length) handleFileUpload(e.target.files[0]);
+        })
+
+        // 上传文件请求
+        async function handleFileUpload(file) {
+            const mask = document.getElementById("loadingMask");
+            mask.classList.remove("d-none");
+            const formData = new FormData();
+            formData.append("file", file);
+            try {
+                const res = await axios.post(`${API_BASE}/upload_and_analysis`, formData);
+                const result = res.data;
+                if(result.code !== 200) throw new Error(result.detail || "文件解析失败");
+                tableMeta = result.headers;
+                const dataRes = await axios.get(`${API_BASE}/get_clean_table_data`);
+                cleanTableData = dataRes.data.data;
+                document.getElementById("uploadFileName").innerText = file.name;
+                document.getElementById("fileInfoBox").classList.remove("d-none");
+                renderTablePreview();
+                fillAxisSelectOptions();
+                if(result.warning) alert(result.warning);
+            } catch (err) {
+                alert("文件解析失败：" + (err.response?.data?.detail || err.message));
+                clearUploadFile();
+            } finally {
+                mask.classList.add("d-none");
+            }
+        }
+
+        // 表格预览渲染
+        function renderTablePreview() {
+            const previewTable = document.getElementById("previewTable");
+            previewTable.innerHTML = "";
+            let theadTr = "<tr>";
+            tableMeta.forEach(col => theadTr += `<th>${col.col_name}(${col.col_type})</th>`);
+            theadTr += "</tr>";
+            previewTable.innerHTML += `<thead>${theadTr}</thead>`;
+            const showRows = cleanTableData.slice(0,10);
+            let tbody = "<tbody>";
+            showRows.forEach(row => {
+                let tr = "<tr>";
+                row.forEach(cell => tr += `<td>${cell ?? ""}</td>`);
+                tr += "</tr>";
+                tbody += tr;
+            })
+            tbody += "</tbody>";
+            previewTable.innerHTML += tbody;
+            document.getElementById("previewBox").classList.remove("d-none");
+        }
+
+        // 填充三轴下拉框，区分数据类型
+        function fillAxisSelectOptions() {
+            const xSel = document.getElementById("xAxisCol");
+            const ySel = document.getElementById("yAxisCol");
+            const zSel = document.getElementById("zAxisCol");
+            xSel.innerHTML = "";
+            ySel.innerHTML = "";
+            zSel.innerHTML = "";
+            tableMeta.forEach(col => {
+                const label = `${col.col_name} (${col.col_type})`;
+                xSel.appendChild(new Option(label, col.index));
+                if(col.col_type === "num"){
+                    ySel.appendChild(new Option(label, col.index));
+                    zSel.appendChild(new Option(label, col.index));
+                }
+            })
+            document.getElementById("colSelectBox").classList.remove("d-none");
+            if(ySel.options.length === 0){
+                alert("当前表格无有效数值列，无法生成图表！");
+            }
+        }
+
+        // 清空缓存
+        function clearUploadFile() {
+            tableMeta = null;
+            cleanTableData = [];
+            document.getElementById("fileInput").value = "";
+            document.getElementById("fileInfoBox").classList.add("d-none");
+            document.getElementById("previewBox").classList.add("d-none");
+            document.getElementById("colSelectBox").classList.add("d-none");
+            chartInstance.clear();
+        }
+
+        // 三轴重复选择校验
+        function checkAxisRepeat() {
+            const xVal = document.getElementById("xAxisCol").value;
+            const yVal = document.getElementById("yAxisCol").value;
+            const zVal = document.getElementById("zAxisCol").value;
+            const chartType = document.getElementById("chartTypeSelect").value;
+            const selected = [xVal, yVal];
+            if(chartType === "bar3D") selected.push(zVal);
+            const uniqueSet = new Set(selected);
+            if(uniqueSet.size !== selected.length){
+                alert("错误：X/Y/Z轴不能选择同一列数据，请重新选择！");
+                return false;
+            }
+            return true;
+        }
+
+        // 切换图表类型，控制Z轴显示隐藏
+        document.getElementById("chartTypeSelect").addEventListener("change", function(){
+            const zBox = document.getElementById("zAxisWrap");
+            if(this.value === "bar3D"){
+                zBox.classList.remove("d-none");
+            }else{
+                zBox.classList.add("d-none");
+            }
+        })
+
+        // 生成图表入口
+        function renderChartByFile() {
+            if(!tableMeta || cleanTableData.length === 0){
+                return alert("请先上传有效表格文件");
+            }
+            if(!checkAxisRepeat()) return;
+            const mask = document.getElementById("loadingMask");
+            mask.classList.remove("d-none");
+            setTimeout(()=>{
+                try {
+                    const xIdx = Number(document.getElementById("xAxisCol").value);
+                    const yIdx = Number(document.getElementById("yAxisCol").value);
+                    const zIdx = Number(document.getElementById("zAxisCol").value);
+                    const chartType = document.getElementById("chartTypeSelect").value;
+                    const autoRotate = document.getElementById("autoRotate3D").checked;
+                    const xData = cleanTableData.map(row => row[xIdx] ?? "空");
+                    const yData = cleanTableData.map(row => Number(row[yIdx] ?? 0));
+                    const zData = cleanTableData.map(row => Number(row[zIdx] ?? 0));
+                    renderChart({xData, yData, zData}, autoRotate, chartType);
+                } catch(err) {
+                    alert("图表渲染失败：" + err.message);
+                } finally {
+                    mask.classList.add("d-none");
+                }
+            }, 200)
+        }
+
+        // ECharts 渲染逻辑
+        function renderChart(data, autoRotate, chartType) {
+            chartInstance.clear();
+            const baseColor = "#002fa7";
+            const xData = data.xData || [];
+            const yData = data.yData || [];
+            const zData = data.zData || [];
+            const pieData = xData.map((name,i)=>({name, value:yData[i]}));
+            const funnelData = xData.map((name,i)=>({name, value:yData[i]}));
+            let option = {tooltip: {trigger: "axis"}};
+            switch(chartType){
+                case "bar":
+                    option.xAxis = {type:"category", data:xData};
+                    option.yAxis = {type:"value"};
+                    option.series = [{type:"bar", data:yData, itemStyle:{color:baseColor}}];
+                    break;
+                case "bar3D":
+                    const bar3dArr = xData.map((_,i)=>[xData[i], yData[i], zData[i]]);
+                    option.grid3D = {boxWidth:180, boxHeight:120, boxDepth:80, viewControl:{autoRotate:autoRotate, distance:180, alpha:30, beta:40}};
+                    option.xAxis3D = {type:"category", data:xData};
+                    option.yAxis3D = {type:"value", name:"Y数值"};
+                    option.zAxis3D = {type:"value", name:"Z深度"};
+                    option.series = [{type:"bar3D", data:bar3dArr, shading:"lambert", barSize:16, itemStyle:{color:baseColor}}];
+                    break;
+                case "pie":
+                    option.tooltip.trigger = "item";
+                    option.series = [{type:"pie", radius:"60%", data:pieData, itemStyle:{color:baseColor}}];
+                    break;
+                case "line":
+                    option.xAxis = {type:"category", data:xData};
+                    option.yAxis = {type:"value"};
+                    option.series = [{type:"line", data:yData, smooth:true, lineStyle:{color:baseColor}}];
+                    break;
+                case "sankey":
+                    const nodes = [...xData.map(n=>({name:n})), {name:"汇总"}];
+                    const links = xData.map((n,i)=>({source:n, target:"汇总", value:yData[i]}));
+                    option.series = [{type:"sankey", data:nodes, links:links, lineStyle:{curveness:0.5}}];
+                    break;
+                case "bubble":
+                    const bubble = xData.map((_,i)=>[i, yData[i], Math.max(yData[i], 50)]);
+                    option.xAxis = {type:"category", data:xData};
+                    option.yAxis = {type:"value"};
+                    option.series = [{type:"scatter", data:bubble, symbolSize:p=>p[2]/20, itemStyle:{color:baseColor}}];
+                    break;
+                case "rose":
+                    option.polar = {};
+                    option.radiusAxis = {type:"value"};
+                    option.angleAxis = {type:"category", data:xData};
+                    option.series = [{type:"bar", data:yData, coordinateSystem:"polar", barWidth:20, itemStyle:{color:baseColor}}];
+                    break;
+                case "radar":
+                    const maxY = Math.max(...yData) || 1000;
+                    option.radar = {indicator:xData.map(n=>({name:n, max:maxY}))};
+                    option.series = [{type:"radar", data:[{value:yData, name:"指标数据"}], itemStyle:{color:baseColor}}];
+                    break;
+                case "funnel":
+                    option.series = [{type:"funnel", data:funnelData, left:"10%", width:"80%", itemStyle:{color:baseColor}}];
+                    break;
+                case "heatmap":
+                    const heat = xData.map((_,i)=>[i, 0, Math.round(yData[i]/1000)]);
+                    option.xAxis = {type:"category", data:xData};
+                    option.yAxis = {type:"category", data:["数值指标"]};
+                    option.series = [{type:"heatmap", data:heat}];
+                    option.visualMap = {min:Math.min(...yData)/1000, max:Math.max(...yData)/1000};
+                    break;
+                case "tree":
+                    const treeJson = {name:"数据集汇总", children:xData.map((n,i)=>({name:n, value:yData[i]}))};
+                    option.series = [{type:"tree", data:[treeJson], layout:"orthogonal", left:50}];
+                    break;
+            }
+            chartInstance.setOption(option);
+        }
+
+        // 导出弹窗
+        function openExportModal() {
+            const modal = new bootstrap.Modal(document.getElementById("exportModal"));
+            modal.show();
+        }
+        function exportChartImg() {
+            const name = document.getElementById("exportFileName").value || "图表";
+            const url = chartInstance.getDataURL({pixelRatio:2});
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `${name}_${Date.now()}.png`;
+            a.click();
+        }
+        function exportExcel() {
+            if(!tableMeta || cleanTableData.length === 0) return alert("暂无表格数据");
+            const name = document.getElementById("exportFileName").value || "数据表";
+            const headers = tableMeta.map(item => item.col_name);
+            const fullSheet = [headers, ...cleanTableData];
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(fullSheet);
+            XLSX.utils.book_append_sheet(wb, ws, "可视化原始数据");
+            XLSX.writeFile(wb, `${name}_${Date.now()}.xlsx`);
+        }
+
+        // 窗口自适应
+        window.addEventListener("resize", ()=>{
+            chartInstance.resize();
+            initHeaderParticles();
+        })
+
+        // 页面初始化，判断管理员权限，显示日志按钮
+        window.onload = function() {
+            initGlobalParticles();
+            initHeaderParticles();
+            const userRole = getCookie("user_role");
+            if(userRole === "admin"){
+                document.getElementById("logBtn").classList.remove("d-none");
+            }
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
